@@ -257,13 +257,13 @@ export default (App) => {
     return text.replace(/[^a-zA-Z0-9]/g, ``).toLowerCase().trim()
   }
 
-  App.upload_to_imgur = async (url, callback) => {
+  App.upload_to_imgur = async (image, callback, type = `url`) => {
     let id = process.env.IMGUR_CLIENT_ID
 
     try {
       let ans = await App.i.axios.post(`https://api.imgur.com/3/image`, {
-        image: url,
-        type: `url`,
+        image,
+        type,
       }, {
         headers: {
           Authorization: `Client-ID ${id}`,

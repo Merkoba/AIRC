@@ -1,3 +1,5 @@
+import {fileURLToPath, pathToFileURL} from 'url'
+
 const App = {}
 
 if (process.argv.length < 3) {
@@ -6,13 +8,11 @@ if (process.argv.length < 3) {
   process.exit(1)
 }
 
-// The id/name of the bot instance
-App.name = process.argv[2]
+// The id/name of the bot instance (strip optional .json suffix)
+App.name = process.argv[2].replace(/\.json$/i, ``)
 
 // Imports go here
 App.i = {}
-
-import {fileURLToPath} from 'url'
 
 let imports = async () => {
   let mod
@@ -32,23 +32,20 @@ let imports = async () => {
   mod = await import(`matrix-org-irc`)
   App.i.irc = mod.default
 
-  mod = await import(`cookie`)
-  App.i.cookie = mod.default
-
-  mod = await import(`http`)
-  App.i.http = mod.default
-
   mod = await import(`openai`)
   App.i.openai = mod.OpenAI
 
   try {
-    let mod = await import(`node-llama-cpp`)
-    App.i.get_llama = mod.getLlama
-    App.i.LlamaChatSession = mod.LlamaChatSession
+    let llama_mod = await import(`node-llama-cpp`)
+    App.i.get_llama = llama_mod.getLlama
+    App.i.LlamaChatSession = llama_mod.LlamaChatSession
   }
   catch (err) {
-    // eslint-disable-next-line no-console
-    console.log(err)
+    // node-llama-cpp is an optional dependency; only log unexpected load failures
+    if (err?.code !== `ERR_MODULE_NOT_FOUND`) {
+      // eslint-disable-next-line no-console
+      console.error(err)
+    }
   }
 }
 
@@ -74,6 +71,7 @@ App.ask_charge = 0
 App.max_ask_charge = 10
 App.openai_started = false
 App.google_started = false
+App.openrouter_started = false
 App.working = false
 App.debug = false
 App.marker_1 = `\u2060`
@@ -91,7 +89,6 @@ App.prompt_ideas = [
 ]
 
 // Load all JS source files
-
 let srcpath = App.i.path.join(App.dirname, `src`)
 let src_files
 
@@ -99,6 +96,8 @@ try {
   src_files = App.i.fs.readdirSync(srcpath)
 }
 catch (err) {
+  // eslint-disable-next-line no-console
+  console.error(err)
   process.exit(1)
 }
 
@@ -106,14 +105,13 @@ let js_files = src_files.filter(f => f.endsWith(`.js`))
 
 // Use dynamic imports for loading source files
 for (let file of js_files) {
-  let path = App.i.path.join(srcpath, file)
-  let module = await import(path)
+  let file_path = App.i.path.join(srcpath, file)
+  let module = await import(pathToFileURL(file_path).href)
   module.default(App)
 }
 
-// ---------
-
 App.log(`Starting: ${App.name}`)
+App.date_started = App.now()
 App.setup_config()
 App.setup_regex()
 App.setup_commands()
@@ -122,5 +120,3 @@ App.start_openai()
 App.start_google()
 App.start_openrouter()
 App.start_irc()
-
-App.date_started = App.now()

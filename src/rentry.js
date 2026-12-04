@@ -17,7 +17,7 @@ export default (App) => {
         "Referer": this.site,
       }
 
-      this.post().catch(App.log)
+      this.post().catch(err => App.log(err, `error`))
     }
 
     get_cookie(name) {
@@ -36,9 +36,14 @@ export default (App) => {
 
         if (set_header) {
           for (let cookie of set_header) {
-            let [name_value, ...rest] = cookie.split(`;`)
-            let [name, value] = name_value.split(`=`)
-            this.cookies[name.trim()] = value.trim()
+            let name_value = cookie.split(`;`)[0]
+            let eq_index = name_value.indexOf(`=`)
+
+            if (eq_index > 0) {
+              let name = name_value.slice(0, eq_index).trim()
+              let value = name_value.slice(eq_index + 1).trim()
+              this.cookies[name] = value
+            }
           }
         }
 
@@ -62,10 +67,10 @@ export default (App) => {
         let response = await this.session.post(`${this.site}/api/new`, params, {
           headers: this.headers,
           withCredentials: true,
-          allowRedirects: false,
+          maxRedirects: 0,
         })
 
-        if (response.status !== 200) {
+        if ((response.status !== 200) || !response.data?.url) {
           return
         }
 

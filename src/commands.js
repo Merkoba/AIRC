@@ -8,27 +8,38 @@ export default (App) => {
 
     App.cmd_help_items = [
       `${App.p}ur + [ personality ]`,
-      `${App.p}rules: [ rules ]`,
+      `${App.p}rules + [ rules ]`,
+      `${App.p}program + [ description ]`,
       `${App.p}add_user + [ nick ]`,
       `${App.p}remove_user + [ nick ]`,
       `${App.p}allow_ask + [ all | users | admins ]`,
       `${App.p}allow_rules + [ all | users | admins ]`,
       `${App.p}allow_prompts + [ all | users | admins ]`,
       `${App.p}allow_image + [ all | users | admins ]`,
-      `${App.p}model + [ ChatGPT or Gemini model ]`,
+      `${App.p}model + [ OpenAI, Gemini, OpenRouter, or local path ]`,
+      `${App.p}image_model + [ OpenAI image model ]`,
+      `${App.p}nickname + [ nick ]`,
       `${App.p}avatar + [ char ]`,
       `${App.p}show_avatar + [ true | false ]`,
       `${App.p}multiprocess + [ true | false ]`,
       `${App.p}autorespond + [ 0 - 100 ]`,
+      `${App.p}autorespond_cooldown + [ minutes ]`,
+      `${App.p}autorespond_words + [ number ]`,
+      `${App.p}words + [ number ]`,
       `${App.p}compact + [ true | false ]`,
+      `${App.p}markdown + [ true | false ]`,
+      `${App.p}color_backticks + [ color ]`,
+      `${App.p}color_quotes + [ color ]`,
+      `${App.p}reveal_ai + [ true | false ]`,
+      `${App.p}reveal_user + [ true | false ]`,
       `${App.p}timeago + [ true | false ]`,
-      `${App.p}lists [ true | false ]`,
-      `${App.p}max_prompt [ number ]`,
-      `${App.p}max_context [ number ]`,
-      `${App.p}max_rules [ number ]`,
-      `${App.p}max_tokens [ number ]`,
-      `${App.p}talk_limit [ number ]`,
-      `${App.p}think_limit [ number ]`,
+      `${App.p}lists + [ true | false ]`,
+      `${App.p}max_prompt + [ number ]`,
+      `${App.p}max_context + [ number ]`,
+      `${App.p}max_rules + [ number ]`,
+      `${App.p}max_tokens + [ number ]`,
+      `${App.p}talk_limit + [ number ]`,
+      `${App.p}think_limit + [ number ]`,
       `${App.p}join + [ channel ]`,
       `${App.p}leave + [ channel? ]`,
       `${App.p}ban + [ nick ]`,
@@ -41,18 +52,22 @@ export default (App) => {
       `${App.p}emphasize_char + [ char ]`,
       `${App.p}explain_char + [ char ]`,
       `${App.p}continue_char + [ char ]`,
+      `${App.p}answer_char + [ char ]`,
       `${App.p}mention_char + [ char ]`,
+      `${App.p}join_char + [ char ]`,
       `${App.p}prompt + [ name = prompt ]`,
       `${App.p}debug + [ true | false ]`,
       `${App.p}think_summary + [ true | false ]`,
+      `${App.p}think_summary_words + [ number ]`,
       `${App.p}image + [ description ]`,
-      `${App.p}sysprompt + [ Some base instructions ]`,
-      `${App.p}say + [ thing to say exactly ]`,
+      `${App.p}sysprompt + [ base instructions ]`,
+      `${App.p}say + [ text ]`,
       `${App.p}test + [ test prompt ]`,
       `${App.p}talkto + [ target ]`,
       `${App.p}talk_delay + [ ms ]`,
       `${App.p}upload_max + [ number ]`,
       `${App.p}long_message + [ number ]`,
+      `${App.p}think_summary_0 + [ text ]`,
       `${App.p}think_summary_1 + [ text ]`,
       `${App.p}think_summary_2 + [ text ]`,
       `${App.p}talk_prompt + [ text ]`,
@@ -61,19 +76,19 @@ export default (App) => {
       `${App.p}think_mode + [ all | process | summary ]`,
       `${App.p}save + [ name ]`,
       `${App.p}load + [ name ]`,
-      `${App.p}reply`,
-      `${App.p}think`,
+      `${App.p}respond`,
+      `${App.p}think + [ prompt? ]`,
+      `${App.p}raw`,
       `${App.p}clear`,
       `${App.p}invert`,
-      `${App.p}models`,
       `${App.p}enable`,
       `${App.p}disable`,
       `${App.p}config`,
-      `${App.p}reset + [ config | all ]: Reset configs to default`,
-      `!report: (Global) Respond with some info`,
-      `!config: (Global) Show some of the config`,
-      `Start with ^: Use previous response as context`,
-      `End with @nick: Make the bot mention that nick`,
+      `${App.p}report`,
+      `${App.p}reset + [ config | all ]`,
+      `${App.p}cmd + [ command ]: (Global) Run a command on all owned bots`,
+      `Start with ${App.config.clear_char}: Ignore context for this prompt`,
+      `End with ${App.config.mention_char}nick: Direct the response to that nick`,
       `Repo: https://github.com/madprops/airc`,
     ]
   }
@@ -102,7 +117,6 @@ export default (App) => {
       `rules`,
       `autorespond`,
       `model`,
-      `models`,
       `words`,
       `allow_ask`,
       `allow_rules`,
@@ -118,13 +132,17 @@ export default (App) => {
   }
 
   App.cmd_info = (key) => {
+    let raw = App.config[key]
     let value
 
-    if (typeof App.config[key] === `object`) {
-      value = App.join(App.config[key])
+    if (Array.isArray(raw)) {
+      value = App.join(raw)
+    }
+    else if ((typeof raw === `object`) && (raw !== null)) {
+      value = App.join(Object.keys(raw))
     }
     else {
-      value = String(App.config[key])
+      value = String(raw ?? ``)
     }
 
     value = value || `(Empty)`
@@ -141,17 +159,11 @@ export default (App) => {
   }
 
   App.cmd_match = (cmd_name, full_cmd) => {
-    let ok = false
     let arg = ``
-
-    if (full_cmd.startsWith(cmd_name)) {
-      ok = true
-    }
-
     let first = full_cmd.split(` `)[0]
     let name_re = App.escape_regex(cmd_name)
-    let match_regex = new RegExp(`^${name_re}(\\s|$)`)
-    ok = match_regex.test(full_cmd)
+    let match_regex = new RegExp(`^${name_re}(\\s|$)`, `i`)
+    let ok = match_regex.test(full_cmd)
 
     if (ok) {
       let first_re = App.escape_regex(first)
@@ -348,7 +360,7 @@ export default (App) => {
       on_arg: (data) => {
         if (App.is_user(data.arg)) {
           let nick = data.arg.toLowerCase()
-          let users = App.config.users.map(x => x.toLowerCase()).filter(x => x !== nick)
+          let users = App.config.users.filter(x => x.toLowerCase() !== nick)
           App.update_config(`users`, users)
           App.cmd_show(data.channel, `users`)
         }
@@ -406,12 +418,9 @@ export default (App) => {
       },
     },
     {
-      name: `models`,
-      on_exact: (data) => {
-        let models = App.cmd_models.join(` | `)
-        let key = App.irc_bold(`Models`)
-        let text = `${key}: ${models}`
-        App.irc_respond(data.channel, text)
+      name: `image_model`,
+      on_arg: (data) => {
+        App.cmd_string(data, `image_model`)
       },
     },
     {
@@ -529,6 +538,34 @@ export default (App) => {
       },
     },
     {
+      name: `markdown`,
+      on_arg: (data) => {
+        App.cmd_bool(data, `markdown`)
+      },
+    },
+    {
+      name: `color_backticks`,
+      on_arg: (data) => {
+        let value = App.cmd_similar(data.arg, App.irc_colors)
+
+        if (value) {
+          App.update_config(`color_backticks`, value)
+          App.cmd_show(data.channel, `color_backticks`)
+        }
+      },
+    },
+    {
+      name: `color_quotes`,
+      on_arg: (data) => {
+        let value = App.cmd_similar(data.arg, App.irc_colors)
+
+        if (value) {
+          App.update_config(`color_quotes`, value)
+          App.cmd_show(data.channel, `color_quotes`)
+        }
+      },
+    },
+    {
       name: `timeago`,
       on_arg: (data) => {
         App.cmd_bool(data, `timeago`)
@@ -621,9 +658,16 @@ export default (App) => {
       },
     },
     {
+      name: `answer_char`,
+      on_arg: (data) => {
+        App.cmd_string(data, `answer_char`)
+      },
+    },
+    {
       name: `command_char`,
       on_arg: (data) => {
         App.cmd_string(data, `command_char`)
+        App.setup_commands()
       },
     },
     {
@@ -790,6 +834,7 @@ export default (App) => {
       on_arg: (data) => {
         App.generate_image(data.channel, data.from, data.arg)
       },
+      allow: `image`,
     },
     {
       name: `testme`,
@@ -812,7 +857,14 @@ export default (App) => {
     {
       name: `debug`,
       on_arg: (data) => {
-        App.cmd_bool(data, `debug`)
+        let value = App.bool(data.arg)
+
+        if (value === undefined) {
+          return
+        }
+
+        App.debug = value
+        App.irc_respond(data.channel, `Debug: ${App.debug}`)
       },
       on_exact: (data) => {
         App.irc_respond(data.channel, `Debug: ${App.debug}`)
@@ -821,7 +873,7 @@ export default (App) => {
     {
       name: `upload_test`,
       on_exact: (data) => {
-        App.upload_text(data.channel, `This is a test`)
+        App.upload_text({channel: data.channel}, `This is a test`)
       },
     },
     {
@@ -844,21 +896,37 @@ export default (App) => {
     {
       name: `reset`,
       on_arg: (data) => {
-        if (data.arg === `all`) {
+        let key = data.arg.toLowerCase()
+
+        if (key === `all`) {
           App.reset_config()
+          App.setup_regex()
+          App.setup_commands()
+          App.reset_model()
           App.cmd_done(data)
         }
         else {
-          if (App.config_keep.includes(data.arg)) {
-            App.irc_respond(data.channel, `Can't reset ${data.arg}.`)
+          if (App.config_keep.includes(key)) {
+            App.irc_respond(data.channel, `Can't reset ${key}.`)
             return
           }
 
           let keys = Object.keys(App.config)
 
-          if (keys.includes(data.arg)) {
-            App.update_config(data.arg, `reset`)
-            App.cmd_show(data.channel, data.arg)
+          if (keys.includes(key)) {
+            App.update_config(key, `reset`)
+
+            if (key === `mention_char`) {
+              App.setup_regex()
+            }
+            else if (key === `command_char`) {
+              App.setup_commands()
+            }
+            else if (key === `model`) {
+              App.reset_model()
+            }
+
+            App.cmd_show(data.channel, key)
           }
         }
       },
@@ -885,6 +953,11 @@ export default (App) => {
       }
       else if (c.allow === `prompts`) {
         if (data.can_prompts) {
+          allowed = true
+        }
+      }
+      else if (c.allow === `image`) {
+        if (data.can_image) {
           allowed = true
         }
       }
@@ -948,6 +1021,7 @@ export default (App) => {
     data.cmd = args.cmd
     data.can_rules = App.is_allowed(`rules`, args.from)
     data.can_prompts = App.is_allowed(`prompts`, args.from)
+    data.can_image = App.is_allowed(`image`, args.from)
     data.is_admin = App.is_admin(args.from)
     data.batch = args.batch
 
@@ -957,11 +1031,18 @@ export default (App) => {
       }
     }
 
-    // Print values
+    // Print config values (skip sensitive keys for non-admins)
+    let sensitive_keys = [`upload_password`]
+
     for (let c of Object.keys(App.config)) {
       let ans = App.cmd_match(c, args.cmd)
 
       if (ans.ok) {
+        if (sensitive_keys.includes(c) && !data.is_admin) {
+          App.cmd_denied(data)
+          break
+        }
+
         App.cmd_show(args.channel, c)
         break
       }

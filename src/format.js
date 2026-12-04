@@ -1,4 +1,18 @@
 export default (App) => {
+  App.irc_colors = [
+    `red`,
+    `green`,
+    `blue`,
+    `cyan`,
+    `pink`,
+    `yellow`,
+    `orange`,
+    `purple`,
+    `black`,
+    `white`,
+    `brown`,
+  ]
+
   App.regex_u = (c, n) => {
     return `${c}{${n}}`
   }
@@ -22,11 +36,12 @@ export default (App) => {
     return new RegExp(regex, `g`)
   }
 
+  // Use lookaround for whitespace boundaries so surrounding spaces are preserved
   App.char_regex_2 = (char, n = 1) => {
     let c = App.escape_regex(char)
     let u = App.regex_u(c, n)
     let t = App.regex_t(c, n)
-    let regex = `(?:^|\\s)${u}(${t}.*?${t}|${t})${u}(?:$|\\s)`
+    let regex = `(?<=^|\\s)${u}(${t}.*?${t}|${t})${u}(?=$|\\s)`
     return new RegExp(regex, `g`)
   }
 
@@ -54,7 +69,13 @@ export default (App) => {
           reset = code
         }
         else {
-          code = App[`irc_color_${mode}`]()
+          let color_fn = App[`irc_color_${mode}`]
+
+          if (!color_fn) {
+            return s
+          }
+
+          code = color_fn()
           reset = App.irc_reset_color()
         }
 
@@ -188,8 +209,9 @@ export default (App) => {
     return text.replace(/^"(.*)"$/, `$1`)
   }
 
+  // Match each individual color span without spanning across separate colored segments
   App.check_outer_color = (text, index, length) => {
-    let str = `\\x03\\d{1,2}.*\\x03`
+    let str = `\\x03\\d{1,2}[^\\x03]*\\x03`
     let regex = new RegExp(str, `g`)
     let matches = [...text.matchAll(regex)]
 

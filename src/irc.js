@@ -11,9 +11,11 @@ export default (App) => {
     App.irc_client.addListener(`message`, (from, channel, message) => {
       App.on_irc_message(from, channel, message)
 
-      App.last_irc_message = {
-        from,
-        message,
+      if (channel.startsWith(`#`) && (from !== App.nick())) {
+        App.last_irc_message[channel] = {
+          from,
+          message,
+        }
       }
     })
 
@@ -61,7 +63,11 @@ export default (App) => {
     })
 
     App.irc_respond = (channel, message, format = true) => {
-      message = message.slice(0, App.config.max_message_length).trim()
+      message = String(message ?? ``).slice(0, App.config.max_message_length).trim()
+
+      if (!message) {
+        return
+      }
 
       if (App.config.markdown && format) {
         message = App.format_irc(message)
@@ -103,7 +109,8 @@ export default (App) => {
     }
 
     App.leave_channel = (channel, old_channel) => {
-      let ch = old_channel.toLowerCase()
+      let target = old_channel.split(` `)[0]
+      let ch = target.toLowerCase()
 
       if (!ch.startsWith(`#`)) {
         return
@@ -112,11 +119,11 @@ export default (App) => {
       App.filter_channels(ch)
       App.update_config(`channels`, App.config.channels)
       App.irc_respond(channel, `Leaving ${ch}...`)
-      App.irc_leave(old_channel)
+      App.irc_leave(target)
     }
 
     App.nick = () => {
-      return App.irc_client.nick
+      return App.irc_client?.nick || App.config.nickname
     }
 
     App.change_nickname = (new_nickname) => {

@@ -3,8 +3,8 @@ import {fileURLToPath} from 'url'
 export default (App) => {
   App.setup_config = () => {
     if (!App.i.fs.existsSync(App.get_user_config_path())) {
-      App.log(`No config file found.`, `error`)
-      process.exit()
+      App.log(`No config file found: ${App.get_user_config_path()}`, `error`)
+      process.exit(1)
     }
 
     // Main config object
@@ -84,7 +84,7 @@ export default (App) => {
     }
   }
 
-  // Remove all overriden configs except some
+  // Remove all overridden configs except kept keys
   App.reset_config = () => {
     let user_config = App.get_user_config()
 

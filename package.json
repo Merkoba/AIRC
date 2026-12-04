@@ -6,14 +6,16 @@
     "fix": "eslint --fix -c eslint.config.mjs"
   },
   "dependencies": {
-    "axios": "latest",
-    "cookie": "latest",
-    "eslint": "latest",
-    "globals": "latest",
-    "matrix-org-irc": "git+https://github.com/matrix-org/node-irc",
-    "openai": "latest"
+    "axios": "^1.22.0",
+    "matrix-org-irc": "^3.1.0",
+    "openai": "^7.69.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0"
   },
   "optionalDependencies": {
-    "node-llama-cpp": "latest"
+    "node-llama-cpp": "^3.22.4"
   }
 }

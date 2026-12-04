@@ -22,7 +22,7 @@ export default (App) => {
     }
 
     App.google_client = new App.i.openai({
-      apiKey: process.env.GOOGLE_API_KEY,
+      apiKey: key,
       baseURL: `https://generativelanguage.googleapis.com/v1beta/openai/`,
     })
 
@@ -48,7 +48,7 @@ export default (App) => {
 
   App.is_gpt = () => {
     let model = App.config.model
-    return model.startsWith(`gpt-`)
+    return model.startsWith(`openai:`) || model.startsWith(`gpt-`) || model.startsWith(`chatgpt-`) || /^o\d/.test(model)
   }
 
   App.is_gemini = () => {
@@ -88,11 +88,12 @@ export default (App) => {
     }
 
     if (!App.is_path(App.config.model)) {
+      App.irc_respond(channel, `Unknown model: ${App.config.model}`)
       return [undefined, `none`]
     }
 
-    if (App.llama && (App.loaded_model === App.config.model)) {
-      return [App.llama, `local`]
+    if (App.llama && App.llama_model && (App.loaded_model === App.config.model)) {
+      return [App.llama_model, `local`]
     }
 
     if (!App.i.get_llama) {
@@ -100,7 +101,14 @@ export default (App) => {
       return [undefined, `none`]
     }
 
-    App.llama = await App.i.get_llama()
+    if (!App.llama) {
+      App.llama = await App.i.get_llama()
+    }
+
+    if (App.llama_model) {
+      await App.llama_model.dispose()
+      App.llama_model = undefined
+    }
 
     App.llama_model = await App.llama.loadModel({
       modelPath: App.config.model,
@@ -111,21 +119,21 @@ export default (App) => {
     return [App.llama_model, `local`]
   }
 
-  App.set_session_history = (channel) => {
-    let items = App.context[channel]
-
-    if (!items || !items.length) {
-      return
-    }
-
+  // Convert OpenAI-style messages (excluding system and final user prompt) into node-llama-cpp history
+  App.build_llama_history = (messages) => {
     let history = []
+    let prior = messages.slice(0, -1)
 
-    for (let item of items) {
-      history.push({type: `user`, text: item.user})
-      history.push({type: `model`, response: [item.ai]})
+    for (let item of prior) {
+      if (item.role === `user`) {
+        history.push({type: `user`, text: item.content})
+      }
+      else if (item.role === `assistant`) {
+        history.push({type: `model`, response: [item.content]})
+      }
     }
 
-    App.llama_session.setChatHistory(history)
+    return history
   }
 
   App.ask_ai = async (messages, channel, callback) => {
@@ -139,6 +147,9 @@ export default (App) => {
       App.log(`Text Gen: ${model}`)
     }
 
+    App.working = true
+    let text
+
     try {
       let [client, type] = await App.get_client(channel)
 
@@ -146,32 +157,47 @@ export default (App) => {
         return
       }
 
-      App.working = true
-
-      let text
-
       if (type === `local`) {
-        let context = await App.llama_model.createContext()
-        let seq = context.getSequence()
-        let sysprompt = App.get_sysprompt(messages)
+        let context = await client.createContext()
+        let session
 
-        App.llama_session = new App.i.LlamaChatSession({
-          contextSequence: seq,
-          systemPrompt: sysprompt,
-        })
+        try {
+          let seq = context.getSequence()
+          let sysprompt = App.get_sysprompt(messages)
 
-        App.set_session_history(channel)
-        let prompt = messages.at(-1).content
+          session = new App.i.LlamaChatSession({
+            contextSequence: seq,
+            systemPrompt: sysprompt,
+          })
 
-        text = await App.llama_session.prompt(prompt, {
-          maxTokens: App.config.max_tokens,
-        })
+          let history = App.build_llama_history(messages)
+
+          if (history.length) {
+            session.setChatHistory(history)
+          }
+
+          let prompt = messages.at(-1).content
+
+          text = await session.prompt(prompt, {
+            maxTokens: App.config.max_tokens,
+          })
+        }
+        finally {
+          if (session && session.dispose) {
+            session.dispose()
+          }
+
+          await context.dispose()
+        }
       }
       else {
         let req_model = model
 
         if ((type === `openrouter`) && req_model.startsWith(`openrouter:`)) {
           req_model = req_model.substring(11)
+        }
+        else if ((type === `gpt`) && req_model.startsWith(`openai:`)) {
+          req_model = req_model.substring(7)
         }
 
         let ans = await client.chat.completions.create({
@@ -180,48 +206,53 @@ export default (App) => {
           messages,
         })
 
-        if (ans && ans.choices) {
-          text = ans.choices[0].message.content.trim()
+        let content = ans?.choices?.[0]?.message?.content
+
+        if (content) {
+          text = content.trim()
         }
       }
-
-      if (text) {
-        callback(text)
-      }
-
-      App.working = false
     }
     catch (err) {
       App.log(err, `error`)
+    }
+    finally {
+      // Clear working flag before invoking callback so chained prompts (e.g. think summary) are not dropped
       App.working = false
+    }
+
+    if (text) {
+      callback(text)
     }
   }
 
-  App.make_image = async (prompt, callback) => {
+  App.make_image = async (prompt, channel, callback) => {
     if (App.check_working()) {
       return
     }
 
     if (!App.openai_started) {
+      App.irc_respond(channel, `OpenAI API Key is missing.`)
       return
     }
 
-    let model = `dall-e-3`
+    let model = App.config.image_model || `gpt-image-2.5-flare`
     let size = `1024x1024`
 
     if (App.debug) {
       App.log(`Image Gen: ${model}`)
     }
 
+    let client = App.openai_client
+
+    if (!client) {
+      return
+    }
+
+    App.working = true
+    let result
+
     try {
-      let client = App.openai_client
-
-      if (!client) {
-        return
-      }
-
-      App.working = true
-
       let ans = await client.images.generate({
         n: 1,
         model,
@@ -229,15 +260,24 @@ export default (App) => {
         prompt,
       })
 
-      if (ans && ans.data) {
-        callback(ans.data[0].url)
-      }
+      let item = ans?.data?.[0]
 
-      App.working = false
+      if (item && (item.url || item.b64_json)) {
+        result = {
+          url: item.url,
+          b64_json: item.b64_json,
+        }
+      }
     }
     catch (err) {
       App.log(err, `error`)
+    }
+    finally {
       App.working = false
+    }
+
+    if (result) {
+      callback(result)
     }
   }
 
@@ -255,8 +295,18 @@ export default (App) => {
     return ``
   }
 
-  App.reset_model = () => {
-    App.llama = undefined
+  App.reset_model = async () => {
+    if (App.llama_model) {
+      try {
+        await App.llama_model.dispose()
+      }
+      catch (err) {
+        App.log(err, `error`)
+      }
+
+      App.llama_model = undefined
+    }
+
     App.loaded_model = ``
   }
 }

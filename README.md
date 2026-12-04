@@ -1,109 +1,88 @@
 <img src="https://i.imgur.com/H9yo8Jt.jpg" width="420">
 
----
+# airc
 
-This is a [Node.js](https://nodejs.org/) bot
-for [irc](https://en.wikipedia.org/wiki/Internet_Relay_Chat)
-that interfaces with `OpenAI` or `Google`.
+A [Node.js](https://nodejs.org/) IRC bot runner that connects one or more customizable AI personas to IRC channels.
 
-It supports [rules](#rules), [commands](#commands),
-[permissions](#permissions), [autorespond](#autorespond), [anti-spam](#antispam).
+Supports **OpenAI**, **Google Gemini**, **OpenRouter**, and local GGUF models via [`node-llama-cpp`](https://github.com/withcatai/node-llama-cpp), with [rules](#rules), [commands](#commands), [permissions](#permissions), [autorespond](#autorespond), [talk/think modes](#talk), [anti-spam](#anti-spam), and [image generation](#image-generation).
 
----
+Each bot runs from its own JSON config file, making it easy to run multiple bots with distinct personalities, models, and permissions in the same channels.
 
-This is meant to be used with a group of people in an irc channel.
-
-It works as an assistant for general knowledge questions, or just for fun.
-
-It's easy to create multiple bots with different personalities.
-
-It requires a `OpenAI` api key, and/or a `Google` api key.
-
-Some good ideas provided by `spynxic`.
-
-It now supports local models through `node-llama-cpp`.
+*Some good ideas provided by `spynxic`.*
 
 ---
 
 ## Index
+
 1. [Installation](#installation)
-1. [Configuration](#configuration)
-1. [Credentials](#credentials)
-1. [Usage](#usage)
-1. [Commands](#commands)
-1. [Manage](#manage)
-1. [Rules](#rules)
-1. [Permissions](#permissions)
-1. [Users](#users)
-1. [Admins](#admins)
-1. [Autorespond](#autorespond)
-1. [MultiProcess](#multiprocess)
-1. [Markdown](#markdown)
-1. [Lists](#lists)
-1. [Talk](#talk)
-1. [Think](#think)
-1. [Anti-Spam](#antispam)
-1. [Image](#image)
+2. [Configuration](#configuration)
+3. [Credentials](#credentials)
+4. [Usage](#usage)
+5. [Rules](#rules)
+6. [Commands](#commands)
+7. [Permissions](#permissions)
+8. [Users & Admins](#users--admins)
+9. [Managing Bots](#managing-bots)
+10. [MultiProcess](#multiprocess)
+11. [Markdown & Lists](#markdown--lists)
+12. [Autorespond](#autorespond)
+13. [Talk](#talk)
+14. [Think](#think)
+15. [Anti-Spam](#anti-spam)
+16. [Image Generation](#image-generation)
 
 ---
 
-## Installation <a name="installation"></a>
+## Installation
 
-You need to have [Node.js](https://nodejs.org/) installed.
+### Requirements
 
-You need to have [Git](https://docs.github.com/en/get-started/using-git/about-git) installed.
+- [Node.js](https://nodejs.org/) (v20.19+, v22.13+, or v24+) — or [Nix](https://nixos.org/) with flakes enabled
+- [Git](https://git-scm.com/)
+- An API key for [OpenAI](https://platform.openai.com/), [Google AI Studio](https://aistudio.google.com/apikey), or [OpenRouter](https://openrouter.ai/) — or a local `.gguf` model file
 
-You will also need an [OpenAI](https://openai.com/) api key,
-or a [Google](https://aistudio.google.com/apikey) api key.
+> If you are running bots on a server, consider using a dedicated non-root system user (for example `botdude`).
 
----
+### Setup
 
-If you are running this on some sort of server:
-
-You might want to have a dedicated system user to handle the bots to avoid using root.
-
-You can name it `botdude` for example, or just use a user that isn't root.
-
----
-
-1. Go to the parent directory where you want the airc directory to be created
-1. Clone the repo: `git clone --depth 1 https://github.com/madprops/airc`
-1. Get inside the new directory: `cd airc`
-1. Install `yarn` if you don't have it: `npm install -g yarn`
-1. Install the node dependencies: `yarn install`
-1. Create the first bot in `/configs` (read [Configuration](#configuration))
-1. Export the api key to the environment (read [Credentials](#credentials))
-1. Run the bot with `node bot.js mybot` and check that it can connect
-1. Check that the bot has read/write permissions on the config files
-- You can do this by changing a config like the avatar with `mybot, !avatar 😎`
-- Then check that the avatar config was updated in `/configs/mybot.json`
-
-If you don't want to install `node-llama-cpp` try `yarn install --ignore-optional`.
-
-The installation is quicker and easier but local models can't be used.
-
----
-
-Read [Commands](#commands) to learn how to manage your bots from irc.
-
-Read [Manage](#manage) to learn more about managing airc.
+1. Clone the repository and enter it:
+   ```bash
+   git clone --depth 1 https://github.com/madprops/airc
+   cd airc
+   ```
+2. *(Optional, Nix)* Enter the development shell (provides `node`, `npm`, `yarn`, and `git`):
+   ```bash
+   nix develop
+   ```
+3. Install dependencies:
+   ```bash
+   npm install
+   # or: yarn install
+   ```
+   If you don't need local models via `node-llama-cpp`, skip optional dependencies for a faster install:
+   ```bash
+   npm install --omit=optional
+   # or: yarn install --ignore-optional
+   ```
+4. Create your first bot config inside `configs/` (see [Configuration](#configuration)).
+5. Export your API key(s) in the environment (see [Credentials](#credentials)).
+6. Start the bot and check that it connects:
+   ```bash
+   node bot.js mybot
+   ```
+7. Verify the bot can read and write its config file by changing a setting from IRC (e.g. `mybot, !avatar 😎`) and checking that `configs/mybot.json` was updated.
 
 ---
 
-## Configuration <a name="configuration"></a>
+## Configuration
 
-You can create many bots from a single installation.
+You can run many bots from a single installation by creating JSON files inside `configs/` that override the defaults in [config.json](config.json). Do not edit `config.json` directly — use it as a reference for default values.
 
-Simply create `json` files inside `/configs` that override the defaults.
-
-All the defaults are defined in [config.json](config.json). You shouldn't edit this file.
-
-Use [config.json](config.json) as a reference only.
-
-For example, this is a bot: `configs/skeletor.json` :
+Example `configs/skeletor.json`:
 
 ```json
 {
+  "server": "irc.libera.chat",
   "nickname": "Skeletor",
   "avatar": "💀",
   "channels": [
@@ -111,659 +90,274 @@ For example, this is a bot: `configs/skeletor.json` :
   ],
   "admins": [
     "Marshall"
-  ]
+  ],
+  "model": "gpt-4o-mini"
 }
 ```
 
-Override only the configs you need, you don't need to define all.
+Override only the options you need, and remember to add your IRC nickname to `admins`. Then start the bot with:
+
+```bash
+node bot.js skeletor
+```
+
+Each JSON file in `configs/` represents one bot and runs in its own process. When you change settings via IRC commands, the bot's file in `configs/` is updated automatically.
+
+### Config Reference
+
+#### IRC Connection
+
+| Option | Description |
+| --- | --- |
+| `server` | IRC server hostname (e.g. `irc.libera.chat`). |
+| `port` | IRC server port (default `6667`, or `6697` for SSL). |
+| `ssl` | Connect using TLS/SSL (`true` or `false`). |
+| `channels` | Array of channels to join. Passwords can be included: `"#mychannel channelpass"`. |
+| `nickname` | Bot's IRC nickname. Check availability with `/whois nickname` and `/msg NickServ info nickname`. |
+| `username` | Internal IRC username displayed in join/quit events. |
+
+#### AI & Context
+
+| Option | Description |
+| --- | --- |
+| `model` | Model identifier or local path. Provider is chosen automatically:<br>• **OpenAI**: `gpt-*`, `o1*`/`o3*`/`o4*`, `chatgpt-*`, or `openai:<model>` (e.g. `gpt-4o-mini`)<br>• **Google Gemini**: `gemini-*` (e.g. `gemini-2.5-flash`)<br>• **OpenRouter**: `provider/model` or `openrouter:<model>` (e.g. `anthropic/claude-sonnet-4`)<br>• **Local (`node-llama-cpp`)**: absolute file path starting with `/` (e.g. `/models/llama.gguf`) |
+| `image_model` | OpenAI image model used by `!image` (default `gpt-image-2.5-flare`). |
+| `context` | Max number of previous prompt/response pairs to keep per channel (`0` disables context). |
+| `max_tokens` | Maximum completion tokens requested from the model. |
+| `max_prompt` | Max character length for user prompts (excess is trimmed). |
+| `max_rules` | Max character length for `rules` (excess is trimmed). |
+| `max_context` | Max character length stored per context entry (excess is trimmed). |
+| `sysprompt` | Base system instructions sent with every prompt. |
+| `rules` | Persona instructions prepended in the system prompt. Editable via `!ur`, `!rules`, and `!program`. |
+| `words` | Target word limit instructed to the AI (`0` disables the limit). |
+| `reveal_ai` | Include the bot's own nickname in the system prompt (`true`/`false`). |
+| `reveal_user` | Include user nicknames in conversation context (`true`/`false`). |
+| `timeago` | Inject relative timestamps like `(Last response was 8 minutes ago)` when context is at least 1 minute old. |
+| `multiprocess` | Allow concurrent AI requests instead of ignoring new prompts while busy (`true`/`false`). |
+
+#### Appearance & Formatting
+
+| Option | Description |
+| --- | --- |
+| `avatar` | Prefix shown at the start of messages (an emoji like `🤖` works nicely). |
+| `show_avatar` | Show or hide the `avatar` prefix (`true`/`false`). |
+| `compact` | Join multiline responses into one line using `join_char` or `avatar` (`true`/`false`). |
+| `join_char` | Custom separator used in compact mode and lists; defaults to `avatar` when empty. |
+| `lists` | Keep `*` and `-` list markers (`true`) or strip them (`false`). |
+| `markdown` | Convert basic markdown syntax into IRC bold/color codes (`true`/`false`). |
+| `color_backticks` | IRC color used for `` `code` `` spans (`red`, `green`, `blue`, `cyan`, `pink`, `yellow`, `orange`, `purple`, `black`, `white`, `brown`). |
+| `color_quotes` | IRC color used for `"quoted text"`. |
+| `max_message_length` | Hard character limit for outgoing IRC messages. |
+| `upload_max` | Responses longer than this are uploaded to [rentry.org](https://rentry.org) and linked in IRC. |
+| `upload_password` | Edit code used for rentry uploads (admin-only). |
+
+#### Permissions, Anti-Spam & Shortcuts
+
+| Option | Description |
+| --- | --- |
+| `admins` | Array of admin nicknames (must be edited in the config file; not modifiable from IRC). |
+| `users` | Array of trusted user nicknames (manageable via `!add_user` / `!remove_user`). |
+| `allow_ask` | Who can ask the bot questions: `all`, `users`, or `admins`. |
+| `allow_rules` | Who can modify persona rules (`!ur`, `!rules`, `!program`, etc.): `all`, `users`, or `admins`. |
+| `allow_prompts` | Who can run prompt utilities (`!prompt`, `!clear`, `!invert`, `!raw`, `!talkto`, `!think`, etc.): `all`, `users`, or `admins`. |
+| `allow_image` | Who can use `!image`: `all`, `users`, or `admins` (default `users`). |
+| `spam_limit` | Spam score threshold before temporarily banning a nickname. |
+| `spam_minutes` | Duration (in minutes) of an automatic or manual ban. |
+| `command_char` | Prefix for bot commands (default `!`). |
+| `mention_char` | Prefix for directing replies to a nickname (default `@`). |
+| `clear_char` | Prefix to ignore channel context for one prompt (default `^`). |
+| `emphasize_char` | Shorthand prompt for `"Please emphasize the last point."` (default `!`). |
+| `explain_char` | Shorthand prompt for `"Please explain."` (default `?`). |
+| `continue_char` | Shorthand prompt for `"Please continue."` (default `>`). |
+| `answer_char` | Shorthand prompt for `"Please answer the question yourself."` (default `@`). |
 
-Remember to add yourself as an admin.
+#### Autorespond, Talk & Think
 
-Then start the bot with `node bot.js skeletor`.
+| Option | Description |
+| --- | --- |
+| `autorespond` | Percentage chance (`0`–`100`) to reply to unprompted channel messages (`0` disables it). |
+| `autorespond_cooldown` | Minimum minutes between autoresponses. |
+| `autorespond_words` | Target max words for autoresponses and `!talkto`/`!think` opening turns (`0` disables the limit). |
+| `talk_limit` | Number of exchanges in `!talkto` mode. |
+| `talk_delay` | Delay in milliseconds between subsequent talk/think turns. |
+| `talk_prompt` | Optional custom system prompt override during `!talkto`. |
+| `think_limit` | Number of self-reflection turns in `!think` mode. |
+| `think_mode` | Output mode for `!think`: `all`, `process`, or `summary`. |
+| `think_summary` | Generate a final summary when `think_limit >= 4` (`true`/`false`). |
+| `think_summary_words` | Target max words for the think summary. |
+| `think_prompt_1` / `think_prompt_2` | Optional alternating system prompts used during `!think` turns. |
+| `think_summary_0` / `think_summary_1` / `think_summary_2` | System prompt and intro/outro instructions for the think summary. |
+| `long_message` | Character threshold for abbreviating intermediate think messages as `[Long Message]`. |
 
-Of course, you can name the files anything.
-
-Each `json` file inside `/configs` is a bot.
-
-Bots have to be started and stopped manually by you.
-
-Each bot is started individually with its own process.
-
-When you modify configs through commands the files get updated automatically.
-
----
-
-These are the available configs:
-
----
-
-`nickname` : irc nickname of the bot.
-
-Make sure it's not in use yet: `/whois nickname`.
-
-And make sure it's not registered by another person: `/msg nickserv info nickname`.
-
----
-
-`username` : The internal username of the bot.
-
-This is usually displayed in join and quit events.
-
-This is not the nickname.
-
----
-
-`server` : irc server to connect to.
-
-For example `irc.libera.chat`.
-
----
-
-`channels` : Array of irc channels to join.
-
-These can contain passwords: `#mychannel channelpass`.
-
----
-
-`port` : The irc port to use.
-
-This is used when connecting to an irc server.
-
----
-
-`ssl` : true or false
-
-Connect with ssl.
-
----
-
-`model` : Which ChatGPT or Gemini model to use.
-
-Give the exact model name, like `gpt-3.5-turbo`, or `gemini-1.5-pro`.
-
----
-
-`context`: Max number of context levels to remember.
-
-Each item is a prompt and its response.
-
----
-
-`max_prompt` : Ignore prompts longer than this.
-
-The prompt is the text sent to openai to ask a question.
-
-Rules length or context length are not considered.
-
-If longer, the remainder is trimmed out.
-
----
-
-`max_rules` : Maximum length allowed for rules.
-
-If longer, the remainder is trimmed out.
-
----
-
-`max_context` : How long context messages can be.
-
-The rest is trimmed out.
-
----
-
-`max_tokens` : Maximum amount of tokens openai can play with.
-
-The bigger this is the bigger responses can be, but it gets more expensive.
-
----
-
-`rules` : Instructions for the bot. They're prepended before every prompt.
-
-This can be changed through the `!ur` and `!rules` commands.
-
----
-
-`users` : Array of nicknames. They might have more permissions than non-users.
-
-What they can do can be determined through permissions.
-
-See [Users](#users)
-
-See [Permissions](#permissions)
-
----
-
-`admins` : Array of nicknames. They can run all the commands.
-
-They can add/remove users, modify permissions, and change other configs.
-
-See [Admins](#admins)
-
----
-
-`allow_ask` : Who is allowed to ask questions to the ai.
-
-`allow_rules` : Who is allowed to modify the personality of the ai through rules.
-
-These can be `all`, `users`, or `admins`.
-
-See [Permissions](#permissions)
-
----
-
-`spam_limit` : Ban a nickname after reaching this spam level.
-
-`spam_minutes` : Ban a nickname for these minutes after it reaches the limit.
-
-See [Anti-Spam](#antispam)
-
----
-
-`compact` : Enable or disable compact mode.
-
-Instead of printing new lines on ai responses, lines are joined with the `avatar`.
-
-This allows a more compact output which we found works nicely.
-
-If this is disabled, the output will leave the newlines as is.
-
----
-
-`avatar` : This is the bot's image, like `🤖`.
-
-This appears at the start of messages and in between lines.
-
-It's recommended to make this an emoji character.
-
-It's recommended to give each bot a unique avatar.
-
-It gives your bots some personality.
-
----
-
-`show_avatar` : Whether to show the avatar or not.
-
----
-
-`autorespond` : Probability percentage to respond by itself. From `0` to `100`.
-
-`autorespond_cooldown` : Stop the bot from autoresponding for at least these minutes after the last autorespond.
-
-`autorespond_words` : The max amount of words autorespond should aim for. If set to `0` it won't use a limit.
-
-See [Autorespond](#autorespond)
-
----
-
-`command_char` : The character used to run commands, like `!`.
-
-`mention_char` : The character used to mention nicknames, like `@`.
-
-`join_char` : The character used to join lines. Empty by default.
-
-If empty it will use the avatar.
-
----
-
-`words` : The max amount of words bot responses should aim for.
-
-At most, this instructs the bot to not exceed that word limit, but it's not guaranteed.
-
-If set to `0` it won't use a limit.
-
----
-
-`markdown` : Apply some effects to irc text.
-
-For example words or phrases between backticks (`) get colored green.
-
-And words or phrases between two asterisks (**) get bold.
-
----
-
-`color_backticks` : Color used for backticks markdown.
-
-`color_quotes` : Color used for quotes markdown.
-
----
-
-`reveal_user` : Tell the AI what the user's nickname is in the system prompt.
-
-The user is the one doing that particular prompt.
-
-`reveal_ai` : Tell the AI what its own irc nickname is in the system prompt.
-
----
-
-`max_messages_length` : Safe limit to avoid printing ridiculous irc messages.
-
----
-
-`timeago` : If enabled, it will inject relative timeago messages to the prompt.
-
-For instance, if the previous message was 8 minutes ago, it will inject:
-
-`(Last response was 8 minutes ago)`
-
-So the AI can have an idea of the passage of time.
-
-The minimum is 1 minute, it won't use seconds.
-
-It goes up to `minutes`, `hours`, `days`, `months`, and `years`.
-
----
-
-## Permissions <a name="permissions"></a>
-
-Access to ai and rules can be defined.
-
-This is controlled by the `allow_ask` and `allow_rules` configs.
-
-These can be set to: `all`, `users`, or `admins`.
-
----
-
-`all` means anybody.
-
-`users` means users and admins.
-
-`admins` means only admins.
-
----
-
-Users and admins are defined in the bot, they don't refer to the irc channel roles.
-
----
-
-For instance, if `allow_ask` is set to `users`, only users and admins can ask questions to the ai.
-
-If `allow_rules` is set to `all`, any nickname in the channel can change the bot's rules with `!ur`.
-
-If set to `admins` only admins can use the feature.
-
-You can edit these through commands: `!allow_ask all`.
-
-Check current permissions with `!config` or directly: `!allow_rules`.
-
-Assign permissions in whatever way they make sense.
-
-Some bots are meant to be fixed, others might be more dynamic, and others might belong to certain users.
-
-There is also the `prompts` rule that controls who gets to set the prompts.
-
----
-
-Configs can be saved and loaded using `!save name` and `!load name` commands.
-
-This allows to save different configurations and change between them quickly.
-
-It saves everything except sensitive properties.
-
-They are saved in the `saved` directory.
-
----
-
-## Users <a name="users"></a>
-
-There is a `users` config that holds a list of irc nicknames.
-
-They are only used to define access to certain bot features.
-
-They are used in the `allow_ask` and `allow_rules` configs.
-
-If these are set to `users`, only nicknames in the list have access.
-
-They can be added and removed with `!add_user` and `!remove_user`.
-
-See [Permissions](#permissions)
-
----
-
-## Admins <a name="admins"></a>
-
-This is a list of irc nicknames.
-
-Admins can perform any bot action.
-
-They are responsible for configuring the bot and assigning permissions.
-
-Admins are manually added to the `admins` config by editing the file.
-
-This config can't be modified through commands.
-
-And it won't get resetted when using `!reset`.
-
-Make sure to add your nickname to the list.
-
----
-
-## Credentials <a name="credentials"></a>
-
-The program reads the openai api key from the shell environment, it's not added to the code or config.
-
-You must do this before running the bot:
-
-`export OPENAI_API_KEY=mySecretKey`
-
-Using your secret api key, which is not meant to be shared.
-
-Doing it once is enough for the duration of that shell instance.
-
----
-
-Using `Google Gemini` is now also supported.
-
-You can set the key with:
-
-`export GOOGLE_API_KEY=mySecretKey`
-
----
-
-## Usage <a name="usage"></a>
-
-The bot should join the irc channels automatically some seconds after starting the program.
-
-Depending on the irc network it might take a while.
-
-In Libera it might be something like 15 seconds or so.
-
----
-
-Ask a question to a bot in the channel by highlighting it:
-
-`mybot, some question` or `mybot: some question`
-
----
-
-Nickname detection is case-insensitive. `MyBot` and `mybot` work.
-
----
-
-If a message ends with `@nickname`, the response will be directed at that nickname.
-
-**You**: &nbsp; Bot, What is 2 + 2 @Sam
-
-**Bot**: &nbsp; 🤖 Sam: 2 + 2 = 4
-
----
-
-Ask it questions related to the conversation you're having, so you and others learn.
-
-Ask it specific facts, or to explain how something works.
-
-Keep in mind that its knowledge data can be cut off and it might not be aware of current events.
-
-If you give it a distinct personality it can respond in humorous ways.
-
----
-
-There are symbols or `chars` you can use:
-
-### clear_char
-
-Default: `^`
-
-Don't use context for this prompt.
-
-This is when you want a clean response without context affecting it.
-
-### emphasize_char
-
-Default: `!`
-
-Alias to "Please emphasize the last point."
-
-### explain_char
-
-Default: `?`
-
-Alias to "Please explain."
-
-### continue_char
-
-Default: `>`
-
-Alias to "Please continue."
-
-### answer_char
-
-Default: `@`
-
-Alias to "Please answer your own question."
-
----
-
-For instance you can use them like `mybot, !`.
-
-Or `mybot, ^ what is 2 + 2`.
-
----
-
-There is per-user memory that can be used by using a nickname as the first word.
-
-For instance:
-
-`Bob: ai, what is 2 + 2`
-
----
-
-Prompts can be saved:
-
-`mybot, !prompt weather = What is the weather right now?`
-
-Then you can use it like :
-
-`mybot, !prompt weather`
-
----
-
-`Joe: ai, trees are real right?`
-
----
-
-`Bob: ai, Bob that plus 10`
-
-(This would use the 2 + 2 thread)
-
----
-
-See [Autorespond](#autorespond)
-
-See [Anti-Spam](#antispam)
-
----
-
-## Rules <a name="rules"></a>
-
-The behavior of a bot can be altered through the `!ur` command.
-
-`ur` meaning something like `you are` but shorter.
-
-This edits the `rules` config, which is prepended before every prompt.
-
----
-
-**You**: &nbsp; Bot, !ur an angry squirrel
-
-**Bot**: &nbsp; 🤖 Rules: Respond as an angry squirrel
-
-**You**: &nbsp; Bot, why are you in a tree?
-
-**Bot**: &nbsp; 🤖 Oh, you think it's funny, do you? Well, I'm in a tree because it is my home! It's safe up here, away from all the predators and people that would otherwise bother me. So don't you worry about why I'm in a tree - worry about why you're not!
-
----
-
-To have a vanilla openai bot again (no rules) use `!reset rules`.
-
----
-
-## Commands <a name="commands"></a>
-
-Bots listen to commands from nicknames in the channel.
-
-The bot admins can use all the commands.
-
-Others might have access to commands like `!ur` if they have permission.
-
-To use commands you highlight the bot and use `!` or whatever is configured as the `command_char`:
-
-For example: `mybot, !help`.
-
-For example: `mybot, !add_user joe`.
-
-For example: `mybot, !reset rules`.
-
----
-
-Most configs can be edited through commands. For example:
-
-`!allow_ask all`
-
-`!autorespond 10`
-
-`!avatar 🌴`
-
 ---
 
-The value of any config can be read by simply writing its name with no arguments.
+## Credentials
+
+API keys are read from environment variables and are never stored in config files. Export the keys for the providers you use before launching your bots:
+
+```bash
+export OPENAI_API_KEY=your_openai_key
+export GOOGLE_API_KEY=your_google_key
+export OPENROUTER_API_KEY=your_openrouter_key
 
-`!rules` | `!allow_ask` | `!users`
+# Optional: needed to upload generated images to Imgur
+export IMGUR_CLIENT_ID=your_imgur_client_id
+```
 
----
-
-`!ur [something]` : Set a personality through rules.
-
-`!ur a monkey` would set the rules to `Respond as a monkey`.
-
-See [Rules](#rules)
-
----
-
-`!add_user [nickname]` : Add a nickname to the users list.
-
-`!remove_user [nickname]` : Remove a nickname from the users list.
+Local GGUF models via `node-llama-cpp` do not require any API key.
 
-See [Users](#users)
-
-See [Permissions](#permissions)
-
 ---
 
-`!join [channel]` : Joins an irc channel.
+## Usage
 
-A password can be supplied: `!join #somechannel somepassword`.
+After starting a bot, it will connect and join its configured channels automatically (this can take ~15 seconds on networks like Libera).
 
-If the channel is not in the `channels` config it will be added.
+Address the bot in a channel using its nickname followed by `,` or `:` (case-insensitive):
 
----
+```text
+mybot, what is the speed of light?
+mybot: explain recursion in one sentence
+```
 
-`!leave [channel]` or just `!leave` : Leave an irc channel.
+### Directing Responses (`@nickname`)
 
-If the channel is in the `channels` config it will be removed.
+End a prompt with `@nickname` to direct the bot's reply at someone else:
 
----
+```text
+You: mybot, what is 2 + 2? @Sam
+Bot: 🤖 Sam, 2 + 2 = 4.
+```
 
-`!ban [nickname]` : Manually ban a nickname.
+### Shorthand Symbols
 
-`!unban [nickname]` : Manually unban a nickname.
+You can use configured shortcut characters right after addressing the bot:
 
-See [Anti-Spam](#antispam)
+- `^` (`clear_char`) — Ignore channel context for this prompt: `mybot, ^ what is 2 + 2?`
+- `!` (`emphasize_char`) — Alias for `"Please emphasize the last point."`: `mybot, !`
+- `?` (`explain_char`) — Alias for `"Please explain."`: `mybot, ?`
+- `>` (`continue_char`) — Alias for `"Please continue."`: `mybot, >`
+- `@` (`answer_char`) — Alias for `"Please answer the question yourself."`: `mybot, @`
 
----
+### Saved Prompts
 
-`!reset [config | all]` : Reset a config by removing it from `/configs/mybot.json`.
+Save reusable prompts with `!prompt name = text` and run them later with `!prompt name` (append `?` to inspect a saved prompt without running it):
 
-`!reset all` Removes all overriden configs except `server`, `channels`, `port`, `nickname`, and `admins`.
+```text
+mybot, !prompt weather = Give a dramatic pirate weather forecast
+mybot, !prompt weather
+mybot, !prompt weather?
+```
 
 ---
-
-These either enable or disable the ai responses for all users including admins.
-
-These can be used when you want to stop the service temporarily without having to turn off the bots.
-
-`!enable` : Enable responses from the bot.
 
-`!disable` : Disable responses from the bot.
+## Rules
 
----
+You can customize a bot's persona on the fly with `!ur` (short for "you are"), `!rules`, or `!program`:
 
-`!config` : Prints a summary of various configs.
+```text
+You: Bot, !ur an angry squirrel
+Bot: 🤖 rules: Respond as if you were an angry squirrel
 
-This shows a quick overview of what the bot can do.
-
----
+You: Bot, why are you in a tree?
+Bot: 🤖 Oh, you think it's funny, do you? Well, I'm in a tree because it's my home!
+```
 
-`!report` : It shows how long ago the bot was launched, and how much memory it is using.
+- `!ur <persona>` sets `rules` to `Respond as if you were <persona>` and clears context.
+- `!rules <instructions>` sets `rules` directly and clears context.
+- `!program <idea>` asks the AI to generate a concise second-person persona rule from your description.
+- `!reset rules` clears the persona back to default.
 
 ---
-
-Owned bots respond to a global `!cmd` command.
-
-This can be used to check or change values on all bots at the same time.
-
-For example:
 
-`!cmd words 50` : This changes all owned bots's `words` config to `50`.
+## Commands
 
-`!cmd rules` : This displays the rules of all bots.
+Run commands by addressing the bot with `command_char` (default `!`), e.g. `mybot, !help`.
 
-`!cmd report` : Get an overview of all your bots.
+- **Read any config value** by sending its name with no arguments: `!rules`, `!model`, `!allow_ask`, `!users`.
+- **Edit config values** by passing an argument: `!allow_ask all`, `!autorespond 10`, `!avatar 🌴`, `!model gemini-2.5-flash`.
+- Changes made through commands are saved automatically to `configs/<bot>.json`.
+- Permission (`all`/`users`/`admins`) and color config values use fuzzy similarity matching to tolerate minor typos.
 
-Don't highlight a bot when using these, they're global commands.
+### Common Commands
 
-They work on all owned bots in the current channel.
+| Command | Description |
+| --- | --- |
+| `!help [filter]` | Sends full command list via PM, or posts filtered matches in the channel. |
+| `!ur <persona>` | Set personality to `Respond as if you were <persona>`. |
+| `!rules <text>` | Set raw persona rules directly. |
+| `!program <idea>` | Have the AI generate a persona rule from a short description. |
+| `!prompt <name> = <text>` | Save a prompt; `!prompt <name>` runs it, `!prompt <name>?` displays it. |
+| `!clear` | Clear the current channel's conversation context. |
+| `!invert` | Swap user/assistant roles in context and re-prompt with the bot's last reply. |
+| `!raw` | Re-print the bot's last response without IRC markdown formatting. |
+| `!respond` | Prompt the bot with the last message posted in the channel. |
+| `!say <text>` | Make the bot repeat `<text>` directly. |
+| `!test <prompt>` | Preview the formatted prompt without calling the AI. |
+| `!talkto <nick>` | Start a bot-to-bot conversation with `<nick>`. |
+| `!think [prompt]` | Start a multi-step self-reflection loop. |
+| `!image <description>` | Generate an image using OpenAI (see [Image Generation](#image-generation)). |
+| `!add_user <nick>` / `!remove_user <nick>` | Add or remove a nickname from `users`. |
+| `!join <#channel> [pass]` / `!leave [#channel]` | Join or leave a channel and update `channels` in config. |
+| `!ban <nick>` / `!unban <nick>` | Manually ban or unban a nickname from using the bot. |
+| `!save <name>` / `!load <name>` | Save or load non-sensitive config presets in `saved/`. |
+| `!reset <config \| all>` | Reset a single setting or all non-protected settings to defaults (`server`, `channels`, `port`, `ssl`, `nickname`, `admins`, `users`, and `avatar` are preserved). |
+| `!enable` / `!disable` | Temporarily pause or resume AI responses without stopping the process. |
+| `!config` | Print a summary of key settings. |
+| `!report` | Show bot uptime and memory usage. |
+| `!debug [true \| false]` | Toggle console debug logging (runtime only). |
 
----
-
-`!clear` : Clear the channel's context.
-
----
-
-`!invert` : Change the context contents from user to ai and vice versa.
+### Global Admin Commands (`!cmd`)
 
-Then redo the last prompt as if the user asked what the ai said.
+Admins can control all of their bots in a channel at once using `!cmd` without addressing a specific bot:
 
-This can be used to make the ai answer itself.
+```text
+!cmd words 50
+!cmd rules
+!cmd report
+```
 
 ---
 
-`!raw` : Show the last response without the markdown formatting.
+## Permissions
 
----
+Access to bot features is controlled by four config options:
 
-`!test` : Show what the prompt would be.
+- `allow_ask` — Asking the AI questions
+- `allow_rules` — Changing persona rules (`!ur`, `!rules`, `!program`, think/talk prompts)
+- `allow_prompts` — Prompt tools (`!prompt`, `!clear`, `!invert`, `!raw`, `!respond`, `!say`, `!test`, `!talkto`, `!think`)
+- `allow_image` — Generating images (`!image`)
 
----
+Each accepts one of three levels:
 
-`!debug` : Enable or disable debug mode.
+- `all` — Anyone in the channel
+- `users` — Listed `users` and `admins`
+- `admins` — Only `admins`
 
-This makes requests print some information in the console.
+> `users` and `admins` are defined in the bot's config and are independent of IRC channel operator roles.
 
 ---
-
-Changes to any config through commands are saved automatically in `/configs/mybot.json`.
 
-[config.json](config.json) is left intact and used for default values.
+## Users & Admins
 
----
+- **Users** (`users`): IRC nicknames granted access to features configured as `users`. Manageable from IRC by admins with `!add_user <nick>` and `!remove_user <nick>`.
+- **Admins** (`admins`): IRC nicknames with full access to all commands and `!cmd` broadcasts. Admins can only be added or removed by editing the bot's JSON file in `configs/`, and are never cleared by `!reset all`.
 
-There's a similarity check to allow minor typos in command names and values.
-
 ---
 
-## Manage <a name="manage"></a>
+## Managing Bots
 
-When you need to update, use `git pull` inside the airc directory and restart the bots.
+To update `airc`, pull the latest changes, reinstall packages if needed, and restart your bots:
 
----
+```bash
+git pull
+npm install --omit=optional
+```
 
-[PM2](https://github.com/Unitech/pm2) can be used to manage the bots more easily.
+### Running Multiple Bots with PM2
 
-The following script might be useful:
+[PM2](https://github.com/Unitech/pm2) makes it easy to run and supervise multiple bots. Save the following as `airc_config.cjs` (use `.cjs` because `package.json` uses `"type": "module"`):
 
 ```js
-const API_KEY = `secretKey`
-
 const BOTS = [
   `bot1`,
   `bot2`,
@@ -777,187 +371,114 @@ const COMMON = {
   max_memory_restart: `1G`,
   env: {
     NODE_ENV: `production`,
-    OPENAI_API_KEY: API_KEY,
+    OPENAI_API_KEY: `your_openai_key`,
+    // GOOGLE_API_KEY: `your_google_key`,
+    // OPENROUTER_API_KEY: `your_openrouter_key`,
+    // IMGUR_CLIENT_ID: `your_imgur_client_id`,
   },
-  env_production: {
-    NODE_ENV: `production`,
-  },
 }
 
-function bot (name) {
-  return Object.assign({}, COMMON, {
-    name: `airc_${name}`,
-    args: name,
-  })
-}
+const apps = BOTS.map(name => ({
+  ...COMMON,
+  name: `airc_${name}`,
+  args: name,
+}))
 
-const apps = []
-
-for (const name of BOTS) {
-  apps.push(bot(name))
-}
-
-module.exports = {
-  apps,
-}
+module.exports = {apps}
 ```
 
-1) Fill `API_KEY` with your secret api key.
+Start all bots with:
 
-2) Fill `BOTS` with the names of your bots.
-
-3) Modify `COMMON` if you must.
-
-Save it as `airc_config.js` or any other name.
-
-Then use it like `pm2 start airc_config.js`.
+```bash
+pm2 start airc_config.cjs
+```
 
 ---
 
-## MultiProcess <a name="multiprocess"></a>
+## MultiProcess
 
-By default if the AI is busy it will ignore more requests.
+By default (`multiprocess: false`), a bot ignores new AI requests while it is already waiting for a response. Enable parallel requests with:
 
-To make it do multiple requests in parallel you can enable `multiprocess`.
-
-For example `!multiprocess true`. Or set the config file.
-
----
-
-## Markdown <a name="markdown"></a>
-
-There is translation of some markdown syntax to effects like bold or color.
-
-These include backticks, asterisks, underscores and quotes.
-
-For example `*this thing*` will turn bold, using irc escape codes.
-
-Or \`this thing` will turn green.
-
-Or `_this thing_` will turn bold too.
-
-Quotes change the color but they also include the full text (includes the quotes).
-
-The color of backticks and quotes can be configured through `color_backticks` and `color_quotes` configs.
+```text
+mybot, !multiprocess true
+```
 
 ---
 
-## Lists <a name="lists"></a>
+## Markdown & Lists
 
-By default it will clean lists that use `*` or `-` notation.
+When `markdown` is enabled (`true` by default), basic formatting is translated into IRC control codes:
 
-For example `* thing 1\n* thing 2` will become: `thing 1\nthing 2`
+- `` `code` `` → colored using `color_backticks` (default `green`)
+- `"quotes"` → colored using `color_quotes` (default `cyan`, keeping the quote characters)
+- `**bold**`, `*bold*`, `__bold__`, `_bold_` → IRC bold
 
-To disable this, set `lists` to `true`.
-
----
-
-## Autorespond <a name="autorespond"></a>
-
-Bots have the ability to respond when not being directly prompted.
-
-Autorespond is triggered by normal messages from nicknames.
-
-The bot will use the message that triggered autorespond as the prompt.
-
-So it can be somewhat relevant to the current discussion and can be funny.
-
-If set to `0` it will never autorespond.
-
-If you enable this, `1` might be a good value.
-
-That's a 1% chance to respond to messages, which is enough in heavy channels.
-
-`autorespond_words` defines the maximum number of words the responses should be, similar to `words`.
-
-It's suggested to use a small number for this, like `12`, to avoid spamming the channel.
-
-Some find autorespond to be problematic for their privacy, so it's disabled by default.
+By default (`lists: false`), leading `* ` and `- ` bullet markers are stripped from multiline responses for cleaner IRC output. Set `!lists true` to keep them.
 
 ---
 
-Related configs: `autorespond`, `autorespond_cooldown`, `autorespond_words`.
+## Autorespond
+
+Bots can occasionally chime in on normal channel messages without being addressed.
+
+- `autorespond`: Probability from `0` to `100` (default `0`, disabled). Setting `1` (1% chance) is usually plenty for active channels.
+- `autorespond_cooldown`: Minimum minutes between autoresponses (default `60`).
+- `autorespond_words`: Target word limit for autoresponses (default `12`) to keep interjections brief.
 
 ---
 
-## Talk <a name="talk"></a>
+## Talk
 
-There is a special mode to make bots talk between each other.
+Two bots in the same channel can hold an automatic back-and-forth exchange:
 
-You can do for instance `Bob, !talkto Ray`.
+```text
+Bob, !talkto Ray
+```
 
-And they will have an exchange.
-
-The length of the conversation is defined by the `talk_limit` config.
-
-The initial message is a random thought.
-
-A subject can be used with: `Bob, what is your favorite song? @Ray`.
+- The exchange length is controlled by `talk_limit` (default `2`) with a pause of `talk_delay` ms between turns.
+- If the channel has recent context, the conversation continues from it; otherwise the bot starts with a random idea.
+- Talk messages carry invisible Unicode markers so the receiving bot knows to reply back automatically.
 
 ---
 
-## Think <a name="think"></a>
+## Think
 
-Similar to Talk but the bot talks to itself.
+`!think` (or `!think <starting topic>`) makes a bot carry on a multi-step reflection loop with itself:
 
-The way the messages are formatted is different.
+```text
+Bob, !think What makes a good programming language?
+```
 
-The bot doesn't mention itself.
-
-But it knows it's thinking because of invisible markers at the end of the message.
-
-Lots of work has been done on the think command lately.
-
-It can now upload the full thought process to rentry, including a general summary of the thoughts.
-
----
-
-## Anti-Spam <a name="antispam"></a>
-
-There's an anti-spam system that automatically bans nicknames from using the bot.
-
-This is to avoid abuse but also accidents that could lead to many requests to openai.
-
-By banning it means that nicknames get flagged and ignored by the bot temporarily.
-
-2 configs that control this, `spam_limit`, and `spam_minutes`.
-
-Nicknames get assigned a `spam level` internally that starts at `0`.
-
-The spam level reflects recent bot usage by a nickname.
-
-The spam level is increased by `1` on each bot prompt from the nickname.
-
-The spam level gets decreased by `1` every second or so.
-
-If the spam level reaches the `spam_limit`, the nickname is banned.
-
-Nicknames get automatically unbanned after `spam_minutes` passes.
-
-Admins can ban and unban nicknames manually with `!ban` and `!unban`.
-
-Bot admins and users can also get banned.
-
-Restarting the bot unbans all nicknames.
+- `think_limit` sets the number of thinking turns (default `4`).
+- `think_mode` controls what is posted to IRC:
+  - `all` — Post every turn plus the final summary.
+  - `process` — Post turns only, without generating a summary.
+  - `summary` — Run thinking silently and post only the final summary.
+- When `think_summary` is enabled and `think_limit >= 4`, the bot generates a summary at the end and uploads the complete thought log to [rentry.org](https://rentry.org).
 
 ---
 
-## Image Generation <a name="image"></a>
+## Anti-Spam
 
-It's possible to generate images using `dalle-3`.
+Built-in rate limiting temporarily ignores nicknames that flood the bot, preventing abuse and accidental API spend:
 
-An `openai key` is required.
+- Every prompt or command adds `1` to a nickname's internal spam level.
+- Spam levels decay by `1` every 1.5 seconds.
+- Reaching `spam_limit` temporarily bans the nickname for `spam_minutes` minutes.
+- Admins can manually ban/unban nicknames with `!ban <nick>` and `!unban <nick>`.
+- Restarting the bot clears all active bans.
 
-Then you can use the `!image` command.
+---
 
-For example: `!image grasshopper`.
+## Image Generation
 
-If the `IMGUR_CLIENT_ID` environment variable exists, it will upload the image to `Imgur`.
+Generate images from IRC with `!image <description>`:
 
-An `Imgur` URL is much shorter.
+```text
+mybot, !image a cyberpunk squirrel DJ in neon rain
+```
 
-Else, it will print the original URL.
-
-There's a `allow_image` permission specifically for the `!image` command.
-
-By default only `users` can use it.
+- Requires `OPENAI_API_KEY`.
+- Uses the model set in `image_model` (default `gpt-image-2.5-flare`).
+- Modern OpenAI image models return base64-encoded images, so set `IMGUR_CLIENT_ID` in the environment to automatically upload generated images and share a short Imgur URL in IRC. (For models that return a direct URL, the URL is posted directly if `IMGUR_CLIENT_ID` is not set.)
+- Controlled by the `allow_image` permission (default `users`).

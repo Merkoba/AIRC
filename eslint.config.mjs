@@ -1,12 +1,16 @@
-import globals from "globals";
-import pluginJs from "@eslint/js";
+import globals from "globals"
+import pluginJs from "@eslint/js"
 
 export default [
   pluginJs.configs.recommended,
 
-  {languageOptions: {globals: globals.browser}},
-
   {
+    languageOptions: {
+      globals: {
+        ...globals.node,
+        App: "readonly",
+      },
+    },
     rules: {
       "no-unused-vars": "off",
       "indent": ["error", 2],
@@ -39,17 +43,17 @@ export default [
       "no-extra-parens": ["error", "all", {
         "nestedBinaryExpressions": false,
         "enforceForArrowConditionals": false,
-        "returnAssign": false
+        "returnAssign": false,
       }],
       "padding-line-between-statements": [
         "error",
-        { "blankLine": "always", "prev": "block-like", "next": "*" }
+        {"blankLine": "always", "prev": "block-like", "next": "*"},
       ],
       "func-call-spacing": ["error", "never"],
       "space-before-function-paren": ["error", {
         "anonymous": "never",
         "named": "never",
-        "asyncArrow": "always"
+        "asyncArrow": "always",
       }],
       "no-mixed-operators": [
         "error",
@@ -75,37 +79,9 @@ export default [
             ["==", "!=", "===", "!=="],
             ["in", "instanceof"],
           ],
-          "allowSamePrecedence": true
-        }
-      ]
+          "allowSamePrecedence": true,
+        },
+      ],
     },
-    languageOptions: {
-      globals: {
-        App: "readonly",
-        DOM: "readonly",
-        Msg: "readonly",
-        Utilz: "readonly",
-        Croppie: "readonly",
-        Handlebars: "readonly",
-        jdenticon: "readonly",
-        Dropzone: "readonly",
-        io: "readonly",
-        Twitch: "readonly",
-        SC: "readonly",
-        YT: "readonly",
-        onYouTubeIframeAPIReady: "writable",
-        ColorLib: "readonly",
-        NeedContext: "readonly",
-        dateFormat: "readonly",
-        browser: "readonly",
-        module: "readonly",
-        __dirname: "readonly",
-        __filename: "readonly",
-        Buffer: "readonly",
-        AColorPicker: "readonly",
-        process: "readonly",
-        require: "readonly",
-      }
-    }
-  }
+  },
 ]

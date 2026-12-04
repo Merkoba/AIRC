@@ -2,11 +2,14 @@
 // Input from irc is checked and maybe sent to openai
 
 export default (App) => {
+  // IRC nicknames allow letters, digits, and RFC 2812 special chars (- [ ] \ ` ^ { } | _)
+  App.nick_pattern = `[A-Za-z0-9_\\-\\[\\]\\\\\`^{}|]+`
+
   App.setup_regex = () => {
-    let c = App.escape_regex(App.config.mention_char)
     let m1 = App.escape_regex(App.marker_1)
     let m2 = App.escape_regex(App.marker_2)
-    let s = `^(?:(?<avatar>[^,:\\s]+)\\s)?(?:(?<nickname>\\w+)[,:]\\s*)?(?<text>.*)(\\s+${c}(?<mention>\\w+))?[${m1}${m2}]*$`
+    let n = App.nick_pattern
+    let s = `^(?:(?<avatar>[^,:\\s]+)\\s+)?(?<nickname>${n})[:,]\\s*(?<text>.+?)[${m1}${m2}]*$`
     App.message_regex = new RegExp(s, ``)
   }
 
@@ -21,9 +24,12 @@ export default (App) => {
 
     let can_ask = App.is_allowed(`ask`, args.from)
     let can_rules = App.is_allowed(`rules`, args.from)
+    let can_prompts = App.is_allowed(`prompts`, args.from)
+    let can_image = App.is_allowed(`image`, args.from)
+    let is_admin = App.is_admin(args.from)
 
     // User can't do anything
-    if (!can_ask && !can_rules) {
+    if (!can_ask && !can_rules && !can_prompts && !can_image && !is_admin) {
       return
     }
 
@@ -35,9 +41,11 @@ export default (App) => {
       return
     }
 
-    if (App.is_admin(args.from)) {
-      if (args.message.startsWith(`!cmd`)) {
-        let cmd = args.message.replace(`!cmd `, ``).trim()
+    if (is_admin) {
+      let global_prefix = `${App.config.command_char}cmd `
+
+      if (args.message.startsWith(global_prefix)) {
+        let cmd = args.message.slice(global_prefix.length).trim()
 
         if (cmd) {
           App.check_commands({
@@ -64,56 +72,46 @@ export default (App) => {
   App.check_prompt = (args = {}) => {
     let def_args = {}
     App.def_args(def_args, args)
+
+    // Handle selfMessage events (only used to advance !think loops)
+    if (args.from === App.nick()) {
+      if (!App.thinking) {
+        return
+      }
+
+      if (App.talk_count === 0) {
+        App.talk_count = 1
+      }
+
+      let prompt = App.think_messages.at(-1)
+
+      if (!prompt) {
+        return
+      }
+
+      App.prompt({
+        prompt,
+        channel: args.channel,
+        from: args.from,
+        think: true,
+        ongoing: true,
+      })
+
+      return
+    }
+
     let match = args.message.match(App.message_regex)
 
     if (!match) {
-      App.autorespond(args.channel, args.message)
+      if (App.enabled && !App.is_talk_signed(args.message)) {
+        App.autorespond(args.channel, args.message)
+      }
+
       return
     }
 
     let nick = match.groups?.nickname?.trim()
     let prompt = match.groups?.text?.trim()
-    let mention = match.groups?.mention?.trim()
-
-    if (args.from === App.nick()) {
-      if (App.thinking || (nick === App.nick())) {
-        if (App.talk_count === 0) {
-          App.talk_count = 1
-        }
-
-        let ctx = App.context[args.channel]
-
-        if (ctx) {
-          let last = ctx.at(-1)
-
-          if (last) {
-            prompt = App.think_messages.at(-1)
-          }
-        }
-
-        if (!prompt) {
-          return
-        }
-
-        App.prompt({
-          prompt,
-          channel: args.channel,
-          from: args.from,
-          think: true,
-          ongoing: true,
-        })
-
-        return
-      }
-    }
-
-    if (!nick) {
-      if (!mention) {
-        return
-      }
-
-      nick = args.from
-    }
 
     if (!nick || !prompt) {
       return
@@ -121,13 +119,19 @@ export default (App) => {
 
     let lower = nick.toLowerCase()
 
-    if (lower !== App.nick().toLowerCase()) {
-      if (lower !== App.config.nickname.toLowerCase()) {
-        return
+    if ((lower !== App.nick().toLowerCase()) && (lower !== App.config.nickname.toLowerCase())) {
+      if (App.enabled && !App.is_talk_signed(args.message)) {
+        App.autorespond(args.channel, args.message)
       }
+
+      return
     }
 
     if (App.is_talk_signed(args.message)) {
+      if (!App.enabled) {
+        return
+      }
+
       App.prompt({
         prompt,
         channel: args.channel,
@@ -146,6 +150,7 @@ export default (App) => {
       App.config.emphasize_char,
       App.config.explain_char,
       App.config.continue_char,
+      App.config.answer_char,
     ]
 
     // Check if it's a command
@@ -154,12 +159,12 @@ export default (App) => {
     }
 
     if (is_command) {
-      let cmd = prompt.replace(App.config.command_char, ``)
+      let cmd = prompt.slice(App.config.command_char.length)
       App.check_commands({from: args.from, channel: args.channel, cmd})
       return
     }
 
-    if (!App.enabled) {
+    if (!App.enabled || !App.is_allowed(`ask`, args.from)) {
       return
     }
 
@@ -167,7 +172,6 @@ export default (App) => {
       from: args.from,
       channel: args.channel,
       prompt,
-      mention,
     })
   }
 
@@ -208,7 +212,7 @@ export default (App) => {
       }
     }
 
-    if (App.add_spam(args.from)) {
+    if ((args.from !== `$autorespond`) && App.add_spam(args.from)) {
       let mins = App.plural(App.config.spam_minutes, `minute`, `minutes`)
       App.irc_respond(args.channel, `${args.from} was banned for ${mins}.`)
       return
@@ -225,7 +229,7 @@ export default (App) => {
     let clear_char = App.escape_regex(App.config.clear_char)
     let clear_regex = new RegExp(`^${clear_char}\\s*`)
     let mention_char = App.escape_regex(App.config.mention_char)
-    let mention_regex = new RegExp(`${mention_char}\\s*(\\w+)$`)
+    let mention_regex = new RegExp(`\\s+${mention_char}\\s*(${App.nick_pattern})$`)
     let clear_on = args.prompt.startsWith(App.config.clear_char)
     let emphasize_on = args.prompt === App.config.emphasize_char
     let explain_on = args.prompt === App.config.explain_char
@@ -349,10 +353,10 @@ export default (App) => {
         ws = `${args.max_words} words or less`
       }
 
-      sysprompt += `\nRespond in ${ws}.`
+      sysprompt = `${sysprompt}\nRespond in ${ws}.`.trim()
     }
 
-    if (system.length) {
+    if (sysprompt) {
       messages.unshift({role: `system`, content: sysprompt})
     }
 
@@ -436,7 +440,7 @@ export default (App) => {
         full_response = `${args.mention}, ${full_response}`
       }
 
-      if (args.think && (full_response.length >= App.config.long_message)) {
+      if (args.think && !args.is_summary && (full_response.length >= App.config.long_message)) {
         let s = `[Long Message]`
         App.long_message_count += 1
 
@@ -457,7 +461,7 @@ export default (App) => {
         full_response = App.add_signature(args, full_response)
         let ok = true
 
-        if (args.think) {
+        if (args.think && !args.is_summary) {
           ok = [`all`, `process`].includes(App.config.think_mode)
         }
 
@@ -497,7 +501,12 @@ export default (App) => {
         App.context[args.channel] = sliced
       }
 
-      if ([`summary`].includes(App.config.think_mode)) {
+      if (args.is_summary) {
+        App.reset_talk()
+        return
+      }
+
+      if (args.think && App.thinking && (App.config.think_mode === `summary`)) {
         let prompt = App.think_messages.at(-1)
 
         if (prompt) {
@@ -613,14 +622,26 @@ export default (App) => {
 
     prompt = App.limit(prompt, App.config.max_prompt)
 
-    App.make_image(prompt, (url) => {
-      if (App.imgur_enabled()) {
-        App.upload_to_imgur(url, (url2) => {
-          App.irc_respond(channel, url2)
-        })
+    App.make_image(prompt, channel, (result) => {
+      if (result.url) {
+        if (App.imgur_enabled()) {
+          App.upload_to_imgur(result.url, (url2) => {
+            App.irc_respond(channel, url2)
+          }, `url`)
+        }
+        else {
+          App.irc_respond(channel, result.url)
+        }
       }
-      else {
-        App.irc_respond(channel, url)
+      else if (result.b64_json) {
+        if (App.imgur_enabled()) {
+          App.upload_to_imgur(result.b64_json, (url2) => {
+            App.irc_respond(channel, url2)
+          }, `base64`)
+        }
+        else {
+          App.irc_respond(channel, `Image generated, but IMGUR_CLIENT_ID is required to host base64 images.`)
+        }
       }
     })
   }
@@ -710,7 +731,7 @@ export default (App) => {
 
     let limit
 
-    if (App.talk_nick === App.nick()) {
+    if (args.think || (App.talk_nick === App.nick())) {
       limit = App.config.think_limit
     }
     else {
@@ -810,8 +831,9 @@ export default (App) => {
     args.prompt = prompt
     args.max_words = App.config.think_summary_words
     args.no_names = true
-    args.sysprompt = App.config.think_summary_0 || `[empty]`
+    args.sysprompt = App.config.think_summary_0 || ``
     args.ongoing = false
+    args.is_summary = true
     args.context_items = []
   }
 
@@ -826,9 +848,9 @@ export default (App) => {
   }
 
   App.respond = (channel) => {
-    let m = App.last_irc_message
+    let m = App.last_irc_message[channel]
 
-    if (!m.message) {
+    if (!m || !m.message) {
       return
     }
 
@@ -839,27 +861,35 @@ export default (App) => {
     })
   }
 
+  App.save_config_private_keys = [
+    `server`,
+    `channels`,
+    `port`,
+    `ssl`,
+    `username`,
+    `nickname`,
+    `admins`,
+    `users`,
+  ]
+
   App.save_config = (name, channel) => {
+    let safe_name = App.clean_prompt(name)
+
+    if (!safe_name) {
+      App.irc_respond(channel, `Invalid config name.`)
+      return
+    }
+
     let saved = App.i.path.join(App.dirname, `saved`)
 
     if (!App.i.fs.existsSync(saved)) {
       App.i.fs.mkdirSync(saved)
     }
 
-    let file_path = App.i.path.join(saved, `${name}.json`)
-    let copy = JSON.parse(JSON.stringify(App.config))
+    let file_path = App.i.path.join(saved, `${safe_name}.json`)
+    let copy = structuredClone(App.config)
 
-    let priv = [
-      `server`,
-      `channels`,
-      `port`,
-      `username`,
-      `nickname`,
-      `admins`,
-      `users`,
-    ]
-
-    for (let p of priv) {
+    for (let p of App.save_config_private_keys) {
       delete copy[p]
     }
 
@@ -869,20 +899,48 @@ export default (App) => {
   }
 
   App.load_config = (name, channel) => {
-    let saved = App.i.path.join(App.dirname, `saved`)
-    let file_path = App.i.path.join(saved, `${name}.json`)
+    let safe_name = App.clean_prompt(name)
 
-    if (!App.i.fs.existsSync(file_path)) {
+    if (!safe_name) {
+      App.irc_respond(channel, `Invalid config name.`)
       return
     }
 
-    let json = App.i.fs.readFileSync(file_path, `utf8`)
-    let data = JSON.parse(json)
+    let saved = App.i.path.join(App.dirname, `saved`)
+    let file_path = App.i.path.join(saved, `${safe_name}.json`)
 
-    for (let k in data) {
-      App.config[k] = data[k]
+    if (!App.i.fs.existsSync(file_path)) {
+      App.irc_respond(channel, `Config not found.`)
+      return
     }
 
+    let data
+
+    try {
+      let json = App.i.fs.readFileSync(file_path, `utf8`)
+      data = JSON.parse(json)
+    }
+    catch (err) {
+      App.log(err, `error`)
+      App.irc_respond(channel, `Failed to load config.`)
+      return
+    }
+
+    let user_config = App.get_user_config()
+
+    for (let k in data) {
+      if (App.save_config_private_keys.includes(k) || !(k in App.original_config)) {
+        continue
+      }
+
+      App.config[k] = data[k]
+      user_config[k] = data[k]
+    }
+
+    App.save_user_config(user_config)
+    App.setup_regex()
+    App.setup_commands()
+    App.reset_model()
     App.irc_respond(channel, `Config loaded.`)
   }
 
